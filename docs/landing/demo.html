@@ -30,6 +30,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- This frame is a mock ChatGPT window that themes ITSELF (html.dark, driven
+       by the parent). Lock Dark Reader out so it doesn't invert the mock on top
+       of that — same lock index.html carries. -->
+  <meta name="darkreader-lock" />
   <title>Conversation Overview — live demo (the real userscript on a sample chat)</title>
   <style>
     /* ================================================================== *

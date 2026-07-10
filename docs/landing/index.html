@@ -27,7 +27,13 @@
 -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="color-scheme" content="light" />
+<meta name="color-scheme" content="light dark" />
+<!-- This page ships its OWN dark theme (see the prefers-color-scheme block at
+     the end of <style>). darkreader-lock tells the Dark Reader extension to
+     stand aside and use that theme instead of algorithmically inverting the
+     warm "Alcove" palette — which would also wreck the embedded ChatGPT mock,
+     since the mock themes itself. demo.html carries the same lock. -->
+<meta name="darkreader-lock" />
 <title>Conversation Overview — a real overview for long ChatGPT chats</title>
 <meta name="description" content="A free, local, two-level overview for long ChatGPT chats — jump by exchange or by the sections inside an answer, on desktop and mobile." />
 
@@ -693,6 +699,55 @@
     .turn-user .bubble { max-width: 86%; }
     .arg-figure { padding: 14px; border-radius: 18px; }
     .versus { gap: 12px; }
+  }
+
+  /* ==================================================================== *
+   * 13. Dark theme — a warm-charcoal inversion of "Alcove".
+   *     Driven by the OS/browser preference. The <meta name="darkreader-lock">
+   *     in <head> makes the Dark Reader extension defer to THIS theme rather
+   *     than inverting the cream palette by algorithm. Only the page chrome
+   *     flips: the ChatGPT mock and the .versus panels set their own --cg-* /
+   *     --rail-* tokens locally, so the product keeps reading as authentic
+   *     ChatGPT on its own light/dark surface (a screenshot on a dark page).
+   *     The whole block lives at the end so the handful of rule-level
+   *     overrides win by source order over their light-mode originals.
+   * ==================================================================== */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --cream:      #1C1714;   /* page ground — warm near-black */
+      --cream-card: #26201B;   /* raised cards / panels (elevation reads lighter) */
+      --cream-sink: #141110;   /* insets, footer — recedes below the ground */
+      --ink:        #F3E9DD;   /* primary text — warm off-white */
+      --ink-dim:    #C4B5A5;   /* secondary text — 8.9:1 on the ground (AAA) */
+      --ink-faint:  #9C8D7E;   /* captions, meta — 5.5:1 on the ground (AA) */
+      --line:       rgba(243,233,221,0.13);
+      --line-2:     rgba(243,233,221,0.22);
+      /* Highlighter now sits behind LIGHT ink — a translucent rose reads as a
+         marker swipe without swallowing the text. */
+      --marker:     rgba(236,92,141,0.36);
+      /* --marker-ink (hand-drawn strokes) is unchanged: #EC5C8D already pops on
+         the dark ground (doodle circle) AND on the white mock (rail arrow). */
+      --pill:       #F2E6D5;   /* CTA flips to a warm-cream pill so it still pops */
+      --pill-ink:   #1C1714;   /* dark text on the light pill */
+      --shadow:     0,0,0;     /* warm-brown shadow turns to mud on dark — go black */
+      --green-ink:  #37C79B;   /* green TEXT, brightened to clear AA (8.3:1) */
+    }
+
+    /* The subtle "ink tint" fills invert to subtle light tints — they rode
+       --shadow, which is now pure black (kept for depth, useless as a fill). */
+    .btn-ghost        { background: rgba(243,233,221,0.06); }
+    .btn-ghost:hover  { background: rgba(243,233,221,0.10); }
+    .pill-ver         { background: rgba(243,233,221,0.06); }
+    .nav-link:hover   { background: rgba(243,233,221,0.06); }
+
+    /* Where green is a SOLID BADGE (white text ON green), keep it dark enough
+       for the white to stay legible (5.1:1) instead of the brighter text green. */
+    .chip-free, .shield .v { background: #0F7D5A; }
+
+    /* The brand tile is a self-contained logo; swap its now-light ink ring for
+       a hairline so it doesn't glow against the dark ground. */
+    .brand-tile { border-color: var(--line-2); }
   }
 </style>
 
