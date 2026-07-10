@@ -1,0 +1,324 @@
+<!doctype html>
+<!--
+  Conversation Overview — live hero demo
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  A mock ChatGPT page that loads the REAL userscript (the sibling
+  conversation-overview.user.js, kept byte-identical to the shipped script by
+  scripts/sync-version.py) as a plain <script>. index.html embeds this page as
+  the hero's <iframe>, so the rail visitors drive is always the current,
+  actual product — it can never drift from the script the Install button
+  hands out (the old hand-copied mini rail did).
+
+  This file provides only what the userscript's chatgpt adapter expects to
+  find (turn shells, author-role nodes, the composer's grid-area:trailing
+  slot) plus the same conversation-panel visuals the hero mock always had.
+  The rail, popup, and composer toggles style THEMSELVES — nothing here
+  replicates them. The seam:
+
+      window.__COR_DEMO__ = { settings: { minViewportWidth: 240, debug: false } }
+
+  activates the adapter off-chatgpt.com and relaxes the viewport gate so the
+  rail shows inside the ~800px-wide frame.
+
+  Bridge to the parent (index.html), same-origin postMessage:
+    parent → demo:  { type:"cor-demo", dark:boolean }        light/dark theme
+                    { type:"cor-demo", accent:"#rrggbb" }    ChatGPT accent
+                    { type:"cor-demo", hint:true }           one-time rail pulse
+    demo → parent:  { type:"cor-demo-touched" }              first touch of the rail
+-->
+<html lang="en" class="light" data-chat-theme="custom" style="--theme-entity-accent:#10a37f">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Conversation Overview — live demo (the real userscript on a sample chat)</title>
+  <style>
+    /* ================================================================== *
+     * ChatGPT theme tokens — ported 1:1 from index.html's mock palette so
+     * the panel looks exactly like the old hand-built hero. The userscript
+     * keys its OWN dark styling off html.dark, same as real ChatGPT.
+     * ================================================================== */
+    :root {
+      --cg-bg:    #ffffff;
+      --cg-text:  #0d0d0d;
+      --cg-muted: #6b6b6b;
+      --cg-user:  #f4f4f4;
+      --cg-line:  rgba(0,0,0,0.09);
+      --cg-code:  #f2f2f2;
+      /* ChatGPT's "Default" accent swatch is a neutral gray even though
+         --theme-entity-accent stays blue; the userscript maps the default
+         theme to this token — define it so that mapping resolves. */
+      --accent-default: #8f8f8f;
+      /* The avatar follows the accent exactly like the userscript's rail
+         does: entity accent normally, the neutral gray on the Default theme
+         (mirrors the script's own --cor-accent rule). */
+      --demo-accent: var(--theme-entity-accent, #10a37f);
+      --cg-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    html[data-chat-theme="default"], html:not([data-chat-theme]) {
+      --demo-accent: var(--accent-default, #8f8f8f);
+    }
+    html.dark {
+      --cg-bg:    #212121;
+      --cg-text:  #ececec;
+      --cg-muted: #b4b4b4;
+      --cg-user:  #303030;
+      --cg-line:  rgba(255,255,255,0.10);
+      --cg-code:  #2a2a2a;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; overflow: hidden;
+      display: flex; flex-direction: column;
+      background: var(--cg-bg); color: var(--cg-text);
+      font-family: var(--cg-font);
+      font-size: 15.5px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ================================================================== *
+     * The scrolling conversation. The userscript finds this container by
+     * walking up from a turn shell (overflow-y:auto + real overflow), and
+     * its capture-phase window scroll listener drives the scroll-spy.
+     * The column hugs LEFT (20px) and leaves a wide RIGHT gutter (88px):
+     * the rail needs ~72px free right of the message column to show, and
+     * this mirrors the old hero where the rail floated in the right gutter.
+     * ================================================================== */
+    #scroller {
+      flex: 1 1 auto; min-height: 0;
+      overflow-y: auto;
+      padding: 26px 88px 40px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--cg-text) 24%, transparent) transparent;
+    }
+    #scroller::-webkit-scrollbar { width: 10px; }
+    #scroller::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--cg-text) 22%, transparent);
+      border-radius: 999px; border: 3px solid transparent; background-clip: padding-box;
+    }
+    main { max-width: 600px; margin: 0 auto; }
+
+    /* Turns — ported from the old hero mock's .turn/.bubble/.answer rules. */
+    section[data-turn] + section[data-turn] { margin-top: 22px; }
+    [data-turn="user"] [data-message-author-role] { display: flex; justify-content: flex-end; }
+    .user-message-bubble-color {
+      background: var(--cg-user); color: var(--cg-text);
+      padding: 10px 16px; border-radius: 20px; max-width: 78%;
+    }
+    [data-turn="assistant"] [data-message-author-role] { display: flex; gap: 14px; align-items: flex-start; }
+    .avatar {
+      flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; margin-top: 2px;
+      background: var(--demo-accent); display: grid; place-items: center; color: #fff;
+    }
+    .avatar svg { width: 16px; height: 16px; }
+    .answer { min-width: 0; }
+    .answer p { margin: 0 0 12px; }
+    .answer h2 {
+      font-size: 17px; font-weight: 700; margin: 22px 0 9px; scroll-margin-top: 20px;
+      letter-spacing: -.01em;
+    }
+    .answer h3 { font-size: 15.5px; font-weight: 700; margin: 16px 0 7px; scroll-margin-top: 20px; }
+    .answer strong { font-weight: 700; }
+    .answer .kbd {
+      font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--cg-code); padding: 2px 6px; border-radius: 6px;
+    }
+
+    /* ================================================================== *
+     * Mock composer — decorative, EXCEPT for the trailing slot: its class
+     * attribute contains the literal "grid-area:trailing" token ChatGPT
+     * uses, so the userscript prepends its two REAL toggle buttons there
+     * (rail on/off + hide-native-rail). The buttons style themselves.
+     * Sits below the scroller in the flex column, like ChatGPT's own bar.
+     * ================================================================== */
+    .composer { flex: 0 0 auto; padding: 8px 88px 14px 20px; background: var(--cg-bg); }
+    .composer-pill {
+      max-width: 600px; margin: 0 auto;
+      display: flex; align-items: center; gap: 10px;
+      border: 1px solid var(--cg-line); border-radius: 28px;
+      background: var(--cg-user);
+      padding: 6px 6px 6px 18px;
+    }
+    .composer-hint { flex: 1 1 auto; color: var(--cg-muted); user-select: none; }
+    .composer-trailing { display: flex; align-items: center; gap: 2px; }
+    .send-btn {
+      flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
+      border: none; cursor: pointer; padding: 0;
+      background: var(--cg-text); color: var(--cg-bg);
+      display: grid; place-items: center;
+    }
+    .send-btn svg { width: 18px; height: 18px; }
+
+    /* ================================================================== *
+     * One-time attention nudge on the REAL rail, driven by the parent via
+     * { type:"cor-demo", hint:true }. Ported from the old landing .hint
+     * keyframes: the exchange ticks briefly pulse wider. --w and
+     * --cor-x-color are set by the userscript on its own elements.
+     * ================================================================== */
+    html.cor-hinting #cor-rail button[data-kind="x"]::after {
+      animation: cor-demo-hint 1.1s ease-in-out 3;
+    }
+    @keyframes cor-demo-hint {
+      0%, 100% { width: var(--w, 18px); }
+      50% {
+        width: calc(var(--w, 18px) + 6px);
+        background: color-mix(in srgb, var(--cor-x-color, #8f8f8f) 62%, transparent);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html.cor-hinting #cor-rail button[data-kind="x"]::after { animation: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- The conversation: turn shells matching the userscript's chatgpt
+       adapter contract — section[data-testid="conversation-turn-N"] with
+       data-turn, an author-role node with a message id, and the prompt text
+       inside .user-message-bubble-color. Content is the same self-referential
+       transcript the hand-built hero used. -->
+  <div id="scroller" tabindex="0" role="region" aria-label="Conversation about Conversation Overview">
+    <main>
+
+      <section data-testid="conversation-turn-1" data-turn="user">
+        <div data-message-author-role="user" data-message-id="demo-u1">
+          <div class="user-message-bubble-color">What's this rail on the right side of my chat?</div>
+        </div>
+      </section>
+      <section data-testid="conversation-turn-2" data-turn="assistant">
+        <div data-message-author-role="assistant" data-message-id="demo-a1">
+          <div class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3zm0 2.3L7 8.2v7.6l5 2.9 5-2.9V8.2l-5-2.9z"/></svg></div>
+          <div class="answer">
+            <p>That's <strong>Conversation Overview</strong> — the navigation rail this userscript adds to ChatGPT. Think of it as a table of contents for your whole chat, pinned to the edge.</p>
+            <h2>A two-level map of your conversation</h2>
+            <p>The top level is every <strong>exchange</strong> — each prompt you sent and the answer it got back. The second level is the <strong>sections</strong> inside the answer you're currently reading, pulled from its headings. Two levels, one rail.</p>
+            <p>Only the answer you're reading expands its sections; the rest stay collapsed, so the rail never turns into a wall of ticks.</p>
+            <h2>Click any tick to jump</h2>
+            <p>Every tick is a button. Click one — or its row in this list — and the conversation scrolls straight there. Hover a tick first to see where it lands before you commit.</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-testid="conversation-turn-3" data-turn="user">
+        <div data-message-author-role="user" data-message-id="demo-u2">
+          <div class="user-message-bubble-color">How is it different from ChatGPT's own rail?</div>
+        </div>
+      </section>
+      <section data-testid="conversation-turn-4" data-turn="assistant">
+        <div data-message-author-role="assistant" data-message-id="demo-a2">
+          <div class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3zm0 2.3L7 8.2v7.6l5 2.9 5-2.9V8.2l-5-2.9z"/></svg></div>
+          <div class="answer">
+            <p>ChatGPT ships a rail too, but it only marks responses — one flat dot each. Conversation Overview goes further.</p>
+            <h2>Two levels, not one</h2>
+            <p>The native rail is a single flat list. This one nests the sections inside your current answer under their exchange, so a long reply becomes navigable — not just one dot.</p>
+            <h2>Always there — even in short chats</h2>
+            <p>ChatGPT only shows its own rail once a conversation gets long enough. This one is pinned from your very first exchange, so you can navigate a chat of any length — not just the marathon ones.</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-testid="conversation-turn-5" data-turn="user">
+        <div data-message-author-role="user" data-message-id="demo-u3">
+          <div class="user-message-bubble-color">Is it free? How do I install it?</div>
+        </div>
+      </section>
+      <section data-testid="conversation-turn-6" data-turn="assistant">
+        <div data-message-author-role="assistant" data-message-id="demo-a3">
+          <div class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3zm0 2.3L7 8.2v7.6l5 2.9 5-2.9V8.2l-5-2.9z"/></svg></div>
+          <div class="answer">
+            <p>Yes — genuinely free, and it never phones home.</p>
+            <h2>Free, local, no account</h2>
+            <p>It's a userscript that runs entirely in your browser. No sign-up, no server, no tracking. It only reads the conversation already on the page and scrolls it — it never sends or edits a message.</p>
+            <h2>Install in two steps</h2>
+            <p>Add a userscript manager like <span class="kbd">Tampermonkey</span>, then click Install on the script's page. Open any ChatGPT chat and the rail appears.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Mock composer bar. The real toggle buttons appear at the left of the
+       trailing slot; the send button is scenery. -->
+  <form class="composer" id="composer" aria-label="Message composer (demo — decorative)">
+    <div class="composer-pill">
+      <span class="composer-hint">Ask anything</span>
+      <div class="composer-trailing [grid-area:trailing]">
+        <button class="send-btn" type="button" aria-label="Send message (demo — does nothing)">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <script>
+    /* Bridge to the landing page. Same-origin, but verify shapes anyway. */
+    (function () {
+      "use strict";
+      var root = document.documentElement;
+
+      /* Parent → demo: theme, accent, one-time rail hint. */
+      var hinted = false;
+      window.addEventListener("message", function (event) {
+        var d = event.data;
+        if (!d || typeof d !== "object" || d.type !== "cor-demo") return;
+        if (typeof d.dark === "boolean") {
+          root.classList.toggle("dark", d.dark);
+          root.classList.toggle("light", !d.dark);
+        }
+        if (typeof d.accent === "string") {
+          if (d.accent.toLowerCase() === "#8f8f8f") {
+            /* ChatGPT's "Default" accent: the picker shows gray while
+               --theme-entity-accent stays blue, so the userscript maps the
+               default THEME to --accent-default. Mirror that — flip the
+               attribute, leave the entity accent alone. */
+            root.setAttribute("data-chat-theme", "default");
+          } else {
+            root.setAttribute("data-chat-theme", "custom");
+            root.style.setProperty("--theme-entity-accent", d.accent);
+          }
+        }
+        if (d.hint === true && !hinted) {
+          hinted = true;
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            root.classList.add("cor-hinting");
+            setTimeout(function () { root.classList.remove("cor-hinting"); }, 3500);
+          }
+        }
+      });
+
+      /* Demo → parent: the FIRST pointer/keyboard touch of the real rail or
+         its popup, so the landing page can retire its "look here" arrow.
+         Delegated (capture) because the userscript creates both elements
+         after this script runs. */
+      var touched = false;
+      function onTouch(event) {
+        if (touched) return;
+        var t = event.target;
+        if (!t || !t.closest || !t.closest("#cor-rail, #cor-popup")) return;
+        touched = true;
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "cor-demo-touched" }, "*");
+        }
+      }
+      document.addEventListener("pointerover", onTouch, true);
+      document.addEventListener("focusin", onTouch, true);
+
+      /* The composer is scenery — never actually submit. */
+      var form = document.getElementById("composer");
+      if (form) form.addEventListener("submit", function (e) { e.preventDefault(); });
+    })();
+  </script>
+
+  <!-- The demo seam (must precede the script: it bypasses the hostname gate
+       and relaxes the viewport minimum for this narrow frame), then the REAL
+       userscript — the same bundled copy the Install button serves. -->
+  <script>
+    window.__COR_DEMO__ = { settings: { minViewportWidth: 240, debug: false } };
+  </script>
+  <script src="./conversation-overview.user.js"></script>
+
+</body>
+</html>

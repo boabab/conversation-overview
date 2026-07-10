@@ -1,23 +1,29 @@
 <!--
   Conversation Overview — landing page
   ------------------------------------
-  Single self-contained file (inline CSS + JS, no build step, no external hosts).
-  Open index.html directly, or serve the folder — it runs with no network.
+  No build step, no external hosts: this file plus its two siblings in the
+  same folder (demo.html and the bundled conversation-overview.user.js).
+  Serve the folder — it runs with no network beyond those relative fetches.
 
-  The hero is a WORKING copy of the product's overview rail, running on a static,
-  self-referential ChatGPT transcript titled "What is Conversation Overview?".
-  You learn what the product is by driving the product. Argument sections
-  below each prove one way it beats ChatGPT's native rail, shown on the rail
-  itself.
+  The hero is the REAL product: an <iframe> (demo.html) whose mock ChatGPT
+  DOM is driven by the bundled userscript — the same file the Install button
+  serves, kept byte-identical to the shipped script by scripts/sync-version.py,
+  so the embedded preview can never drift out of date. You learn what the
+  product is by driving the product. The argument sections below use
+  stylized hand-built mini rails (createRail, in the <script>) — they
+  illustrate CONCEPTS (two levels, rail choice), not the live product.
 
   Design language: warm "Alcove" (cream ground, heavy display type, one pink
   marker swipe, dark-pill CTAs). The EMBEDDED ChatGPT mockup uses ChatGPT's own
   light/dark themes and its accent-colour token, so the rail reads as authentic.
 
   Structure of this file:
-    1. <style>  — page chrome (warm) + the ChatGPT mock + the rail/popup
-    2. <body>   — nav, hero, arguments, feature bento, install, footer
-    3. <script> — CONFIG, transcript fixtures, the rail component, wiring
+    1. <style>  — page chrome (warm) + the ChatGPT mock + the mini rail/popup
+                  for the argument demos (the hero rail styles itself, inside
+                  the iframe)
+    2. <body>   — nav, hero (iframe), arguments, feature bento, install, footer
+    3. <script> — CONFIG, transcript fixtures, the mini rail component,
+                  hero-iframe postMessage wiring
 -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -306,6 +312,13 @@
   }
   .thread::-webkit-scrollbar { width: 10px; }
   .thread::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--cg-text) 22%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+
+  /* The HERO thread is an <iframe> (demo.html) running the REAL userscript
+     on a mock ChatGPT DOM. It fills the same box the hand-built thread did
+     and paints/scrolls itself inside — so no padding (it would inset the
+     framed document), no border, no scrollbar of its own out here. */
+  iframe.thread { padding: 0; overflow: hidden; border: 0; display: block; background: var(--cg-bg); }
+  #hero-frame { --thread-h: 480px; }
 
   /* Turns */
   .turn { max-width: 640px; margin: 0 auto; }
@@ -702,7 +715,7 @@
         </svg>
       </span>
       <span class="brand-name">Conversation Overview</span>
-      <span class="pill-ver" id="ver-pill">v1.4.0</span>
+      <span class="pill-ver" id="ver-pill">v1.5.0</span>
     </a>
     <span class="nav-spacer"></span>
     <a class="nav-link hide-sm" href="#how">How it works</a>
@@ -764,8 +777,8 @@
             <div class="s-item w4"></div>
             <div class="s-item w2"></div>
           </aside>
-          <div class="thread" id="hero-thread" tabindex="0" role="region" aria-label="Conversation about Conversation Overview"></div>
-          <!-- rail + popup injected here by JS -->
+          <iframe class="thread" id="hero-frame" src="./demo.html" title="Interactive demo: the real Conversation Overview userscript running on a sample ChatGPT conversation"></iframe>
+          <!-- the rail + popup live INSIDE the iframe, drawn by the real userscript -->
         </div>
         <svg class="rail-arrow" id="rail-arrow" viewBox="0 0 110 70" aria-hidden="true">
           <path class="shaft" pathLength="100" d="M10 6 C 18 40, 50 56, 100 54" />
@@ -890,7 +903,7 @@
         </span>
         <span class="brand-name">Conversation Overview</span>
       </a>
-      <p class="foot-tag">A free, local, two-level overview for your ChatGPT chats.<span class="pill-ver" id="foot-ver">v1.4.0</span></p>
+      <p class="foot-tag">A free, local, two-level overview for your ChatGPT chats.<span class="pill-ver" id="foot-ver">v1.5.0</span></p>
       <p class="foot-note">Navigation aid only — it reads the conversation on the page and scrolls. It never sends or edits a message.</p>
     </div>
 
@@ -933,7 +946,7 @@
     GREASYFORK_URL: "https://greasyfork.org/",
     X_URL:       "https://x.com/",
     MORE_URL:    "https://greasyfork.org/",
-    VERSION:     "v1.4.0",   // kept in sync with the userscript by scripts/sync-version.py
+    VERSION:     "v1.5.0",   // kept in sync with the userscript by scripts/sync-version.py
   };
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -945,38 +958,10 @@
    * Transcript fixtures — real, self-referential content. The answers'
    * ## headings ARE the arguments, so the accordion demonstrates the
    * two-level outline on content that explains the two-level outline.
+   * (The hero's LONG transcript moved to demo.html, where the REAL
+   * userscript reads it from a mock ChatGPT DOM; A_SHORT below feeds the
+   * hand-built argument demos only.)
    * ==================================================================== */
-  const HERO_EXCHANGES = [
-    {
-      prompt: "What's this rail on the right side of my chat?",
-      answer: `
-        <p>That's <strong>Conversation Overview</strong> — the navigation rail this userscript adds to ChatGPT. Think of it as a table of contents for your whole chat, pinned to the edge.</p>
-        <h2>A two-level map of your conversation</h2>
-        <p>The top level is every <strong>exchange</strong> — each prompt you sent and the answer it got back. The second level is the <strong>sections</strong> inside the answer you're currently reading, pulled from its headings. Two levels, one rail.</p>
-        <p>Only the answer you're reading expands its sections; the rest stay collapsed, so the rail never turns into a wall of ticks.</p>
-        <h2>Click any tick to jump</h2>
-        <p>Every tick is a button. Click one — or its row in this list — and the conversation scrolls straight there. Hover a tick first to see where it lands before you commit.</p>`,
-    },
-    {
-      prompt: "How is it different from ChatGPT's own rail?",
-      answer: `
-        <p>ChatGPT ships a rail too, but it only marks responses — one flat dot each. Conversation Overview goes further.</p>
-        <h2>Two levels, not one</h2>
-        <p>The native rail is a single flat list. This one nests the sections inside your current answer under their exchange, so a long reply becomes navigable — not just one dot.</p>
-        <h2>Always there — even in short chats</h2>
-        <p>ChatGPT only shows its own rail once a conversation gets long enough. This one is pinned from your very first exchange, so you can navigate a chat of any length — not just the marathon ones.</p>`,
-    },
-    {
-      prompt: "Is it free? How do I install it?",
-      answer: `
-        <p>Yes — genuinely free, and it never phones home.</p>
-        <h2>Free, local, no account</h2>
-        <p>It's a userscript that runs entirely in your browser. No sign-up, no server, no tracking. It only reads the conversation already on the page and scrolls it — it never sends or edits a message.</p>
-        <h2>Install in two steps</h2>
-        <p>Add a userscript manager like <span class="kbd">Tampermonkey</span>, then click Install on the script's page. Open any ChatGPT chat and the rail appears.</p>`,
-    },
-  ];
-
   const A_SHORT = [
     { prompt: "What's this rail on the right?", answer:`<p>A two-level overview of your chat.</p><h2>A map of your conversation</h2><p>Every exchange, plus the sections in the answer you're reading.</p><h2>Click a tick to jump</h2><p>Every tick is a button.</p>` },
     { prompt: "How's it different from the native rail?", answer:`<p>Two ways.</p><h2>Two levels, not one</h2><p>Sections nest under their exchange.</p><h2>Always there — any length</h2><p>Native only shows up once a chat gets long.</p>` },
@@ -1055,8 +1040,12 @@
   }
 
   /* ==================================================================== *
-   * The rail component — faithful to conversation-overview.user.js, tuned
-   * for a static page (all turns mounted; no site adapter/virtualization).
+   * The rail component — a hand-built, faithful mini re-implementation of
+   * conversation-overview.user.js, tuned for a static page (all turns
+   * mounted; no site adapter/virtualization). It now only powers the
+   * ARGUMENT illustrations below (two levels, rail choice) — stylized
+   * concept demos, deliberately not the product. The HERO runs the real
+   * userscript, inside its iframe (demo.html).
    * ==================================================================== */
   function createRail(frame, opts) {
     const { thread, exchanges, scrollSpy = true, startExpanded = 0 } = opts;
@@ -1278,38 +1267,50 @@
   }
 
   /* ==================================================================== *
-   * Instantiate: HERO
+   * Instantiate: HERO — an <iframe> (demo.html) running the REAL userscript
+   * on a mock ChatGPT DOM. Only the chrome around it (topbar, sidebar,
+   * swatches, arrow) lives out here: theme/accent changes are POSTED into
+   * the frame ({type:"cor-demo", dark|accent|hint}), and the frame posts
+   * {type:"cor-demo-touched"} back on the first touch of the rail.
    * ==================================================================== */
-  const heroThread = $("#hero-thread");
   const heroMock = $("#hero-mock");
-  heroThread.style.setProperty("--thread-h", "480px");
-  const heroExchanges = buildThread(heroThread, HERO_EXCHANGES);
-  const heroRail = createRail(heroMock, { thread: heroThread, exchanges: heroExchanges, scrollSpy: true, startExpanded: 0 });
+  const heroFrame = $("#hero-frame");
+  const postToDemo = (msg) => {
+    if (heroFrame && heroFrame.contentWindow) heroFrame.contentWindow.postMessage(msg, "*");
+  };
 
   // The pink arrow is a one-time "look here" cue: fade it out for good the
   // first time the visitor actually touches the rail, so it never sits on
-  // top of the popup once they've found it.
+  // top of the popup once they've found it. The rail lives in the iframe,
+  // which reports that first touch with a message.
   (function railArrow() {
     const arrow = $("#rail-arrow");
     if (!arrow) return;
-    const dismiss = () => arrow.classList.add("is-gone");
-    heroRail.rail.addEventListener("pointerenter", dismiss, { once: true });
-    heroRail.rail.addEventListener("focus", dismiss, { once: true });
+    window.addEventListener("message", (event) => {
+      if (!heroFrame || event.source !== heroFrame.contentWindow) return;
+      const d = event.data;
+      if (d && typeof d === "object" && d.type === "cor-demo-touched") arrow.classList.add("is-gone");
+    });
   })();
 
   // Hero theme + accent controls (proves the rail is native to both ChatGPT
-  // themes AND follows ChatGPT's customizable accent colour).
+  // themes AND follows ChatGPT's customizable accent colour). They style the
+  // parent chrome (topbar/sidebar + control focus rings) AND forward the
+  // change into the demo frame, where the real userscript picks it up from
+  // html.dark / data-chat-theme exactly as it does on chatgpt.com.
   const themeBtn = $("#theme-btn");
   themeBtn.addEventListener("click", () => {
     const dark = heroMock.classList.toggle("is-dark");
     themeBtn.setAttribute("aria-pressed", String(dark));
     themeBtn.setAttribute("aria-label", dark ? "Switch the mock to light mode" : "Switch the mock to dark mode");
+    postToDemo({ type: "cor-demo", dark });
   });
   $$("#hero-mock .swatch").forEach((sw) => {
     sw.addEventListener("click", () => {
       const color = sw.dataset.accent;
-      heroMock.style.setProperty("--rail-accent", color);
+      heroMock.style.setProperty("--rail-accent", color);   // parent chrome (focus rings)
       $$("#hero-mock .swatch").forEach((s) => s.setAttribute("aria-pressed", String(s === sw)));
+      postToDemo({ type: "cor-demo", accent: color });
     });
   });
 
@@ -1459,8 +1460,27 @@
     onScroll(); window.addEventListener("scroll", onScroll, { passive: true });
   })();
 
-  // First-visit nudge: invite the visitor to touch the rail (once, motion-safe).
-  window.addEventListener("load", () => { setTimeout(() => heroRail.hint(), 900); });
+  // First-visit nudge: once the demo frame is up, re-assert the current
+  // theme/accent (covers clicks made while it was still loading) and ask it
+  // to pulse the rail (once; the frame skips it under reduced motion).
+  (function heroFrameReady() {
+    let done = false;
+    const onReady = () => {
+      if (done) return;
+      done = true;
+      postToDemo({ type: "cor-demo", dark: heroMock.classList.contains("is-dark") });
+      const pressed = $("#hero-mock .swatch[aria-pressed='true']");
+      if (pressed) postToDemo({ type: "cor-demo", accent: pressed.dataset.accent });
+      setTimeout(() => postToDemo({ type: "cor-demo", hint: true }), 900);
+    };
+    heroFrame.addEventListener("load", onReady);
+    // If the frame finished while the parser was still chewing this file, its
+    // load event is already gone — recognise the ready document instead.
+    try {
+      const doc = heroFrame.contentDocument;
+      if (doc && doc.readyState === "complete" && doc.getElementById("scroller")) onReady();
+    } catch (_) { /* opaque frame — the load event will fire */ }
+  })();
 
 })();
 </script>

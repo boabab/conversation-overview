@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Conversation Overview
 // @namespace    local.conversation-overview
-// @version      1.4.1
+// @version      1.5.0
 // @description  Conversation overview for ChatGPT — a native-style right-edge rail with two levels: every prompt/response EXCHANGE in the conversation (top level, always listed), and the heading SECTIONS inside the active exchange's answer (accordion: only the exchange you're reading is expanded). Click to jump. Survives ChatGPT's virtualized rendering by caching what it has seen and pre-fetching (read-only) what it hasn't. Toggle from a composer-bar icon. A second composer-bar icon hides ChatGPT's own native scroll-timeline rail (this rail supersedes it).
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
@@ -101,7 +101,10 @@
 (function () {
   "use strict";
 
-  if (window.top !== window.self) return;
+  // Never run in frames (belt to @noframes' suspenders) -- EXCEPT the
+  // landing page's demo iframe, which deliberately loads this script into a
+  // framed mock-ChatGPT page (see the DEMO seam below SETTINGS).
+  if (window.top !== window.self && !window.__COR_DEMO__) return;
 
   /* -------------------------------------------------------------------- *
    * 2. Global settings
@@ -249,6 +252,26 @@
       'button[class*="h-0.5"][class*="rounded-full"][class*="w-4"]',
     debug: true,
   };
+
+  // Landing-page demo seam. The project site embeds a LIVE demo
+  // (docs/landing/demo.html): a mock-ChatGPT page that loads this very file
+  // as a plain <script> -- the same bundled copy scripts/sync-version.py
+  // keeps current -- so the demo can never drift from the shipped script.
+  // That page declares itself BEFORE the script tag:
+  //     window.__COR_DEMO__ = { settings: { minViewportWidth: 240, ... } };
+  // The flag (a) stands in for the hostname gate in the chatgpt adapter's
+  // matches() (the demo runs on the site's origin, not chatgpt.com), and
+  // (b) lets the demo override SETTINGS knobs -- applied HERE, before
+  // section 12 builds STYLE, so overridden values also reach the generated
+  // CSS (e.g. the minViewportWidth media query). Inert everywhere else:
+  // chatgpt.com never defines it, and under a userscript manager a page
+  // that set it would only be restyling a rail on a page it already fully
+  // controls -- nothing crosses an origin, nothing is granted.
+  const DEMO =
+    typeof window !== "undefined" && window.__COR_DEMO__
+      ? window.__COR_DEMO__
+      : null;
+  if (DEMO && DEMO.settings) Object.assign(SETTINGS, DEMO.settings);
 
   const IDS = {
     rail: "cor-rail",
@@ -418,7 +441,11 @@
       id: "chatgpt",
       matches: () =>
         location.hostname.includes("chatgpt.com") ||
-        location.hostname.includes("chat.openai.com"),
+        location.hostname.includes("chat.openai.com") ||
+        // The landing-page demo replicates this adapter's DOM contract
+        // (shells, roles, bubble class) on its own origin -- see the DEMO
+        // seam next to SETTINGS.
+        !!DEMO,
 
       // Group the conversation into exchanges: a user turn plus the
       // assistant turn(s) that answer it. Preferred source: the persistent
