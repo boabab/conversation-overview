@@ -1,0 +1,10 @@
+.DS_Store
+
+# Local dev tooling — kept out of the public repo.
+.claude/
+.vscode/
+/scripts/
+
+# Internal docs — only the landing page (the published site) is public.
+/docs/*
+!/docs/landing/
