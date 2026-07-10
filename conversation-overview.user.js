@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Conversation Overview
 // @namespace    local.conversation-overview
-// @version      1.4.0
+// @version      1.4.1
 // @description  Conversation overview for ChatGPT — a native-style right-edge rail with two levels: every prompt/response EXCHANGE in the conversation (top level, always listed), and the heading SECTIONS inside the active exchange's answer (accordion: only the exchange you're reading is expanded). Click to jump. Survives ChatGPT's virtualized rendering by caching what it has seen and pre-fetching (read-only) what it hasn't. Toggle from a composer-bar icon. A second composer-bar icon hides ChatGPT's own native scroll-timeline rail (this rail supersedes it).
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
@@ -1187,6 +1187,71 @@
     return -1;
   }
 
+  // The "has sections?" width cue of an exchange's rail tick / popup mini
+  // tick, and an exchange row's hover title -- shared between the full
+  // rebuild (renderRail) and the in-place refresh (refreshEntriesInPlace)
+  // so the two paths can never drift apart.
+  function exchangeTickWidth(x) {
+    return x.sections.length
+      ? SETTINGS.exchangeTickWidthPx
+      : SETTINGS.exchangeNoSectionTickWidthPx;
+  }
+  function popExchangeTickWidth(x) {
+    return x.sections.length
+      ? SETTINGS.popExchangeTickWidthPx
+      : SETTINGS.popExchangeNoSectionTickWidthPx;
+  }
+  function exchangeRowTitle(x, label) {
+    return x.placeholder
+      ? "Not loaded yet — click to jump there; the prompt text fills in once loaded"
+      : x.label || label;
+  }
+
+  // While the popup is open, structural rebuilds are deferred (see the uiHot
+  // branch in renderRail) so rows never shift under the cursor -- but that
+  // used to freeze CONTENT too: labels arriving while the user hovers (the
+  // API prefetch landing, a jumped-to turn mounting, a streaming answer
+  // growing headings) stayed "Prompt N ..." until the popup was hidden and
+  // reopened. This retouches the EXISTING tick/row pairs in place -- label
+  // text, placeholder styling, the has-sections tick widths, titles, aria --
+  // strictly 1:1 with what is already on screen: nothing is added, removed,
+  // or moved, so the frozen geometry the deferral exists for is preserved.
+  // Structural changes (new section rows, added/removed exchanges) still
+  // wait for the deferred rebuild that hidePopupAndFlush runs. The index
+  // guards cover the misaligned moment when the exchange list shrank under
+  // a kept-open popup (edit / branch switch); the flush squares it after.
+  function refreshEntriesInPlace() {
+    state.entries.forEach((entry, index) => {
+      const x = state.exchanges[entry.xIdx];
+      const tick = state.ticks[index];
+      const row = state.rows[index];
+      if (!x || !tick || !row) return;
+      if (entry.kind === "x") {
+        const label = displayLabel(x);
+        const span = row.querySelector(".cor-label");
+        if (span && span.textContent !== label) span.textContent = label;
+        row.classList.toggle("is-placeholder", !!x.placeholder);
+        row.title = exchangeRowTitle(x, label);
+        tick.setAttribute(
+          "aria-label",
+          buildAria("Jump to prompt", x.label, x.order + 1)
+        );
+        tick.style.setProperty("--w", exchangeTickWidth(x) + "px");
+        const mini = row.querySelector(".cor-poptick");
+        if (mini) mini.style.setProperty("--w", popExchangeTickWidth(x) + "px");
+      } else {
+        const section = x.sections[entry.sIdx];
+        if (!section) return;
+        if (row.textContent !== section.text) row.textContent = section.text;
+        row.title = section.text;
+        tick.setAttribute(
+          "aria-label",
+          buildAria("Jump to section", section.text, x.order + 1)
+        );
+      }
+    });
+  }
+
   function renderRail(adapter, force) {
     // A stale timer/observer callback must never render the OLD conversation
     // over the new one -- tick() resets state on route change first.
@@ -1210,9 +1275,12 @@
     // Defer mutation-driven rebuilds while the pointer is in the rail/popup
     // (streaming content would otherwise replace the rows mid-click). Runs
     // from hidePopup. Forced rebuilds (a jump/swap the user just clicked
-    // for) go through.
+    // for) go through. Content that arrived for the rows already on screen
+    // (prefetched labels, a mounted turn's prompt) still lands LIVE via the
+    // in-place refresh -- only the structure waits for the flush.
     if (!force && uiHot() && state.entries.length) {
       state.renderDeferred = true;
+      refreshEntriesInPlace();
       updateRailVisibility();
       return;
     }
@@ -1263,9 +1331,7 @@
       tick.className = CLS.marker;
       tick.dataset.kind = entry.kind;
       const width = isX
-        ? x.sections.length
-          ? SETTINGS.exchangeTickWidthPx
-          : SETTINGS.exchangeNoSectionTickWidthPx
+        ? exchangeTickWidth(x)
         : Math.max(
             SETTINGS.tickMinWidthPx,
             SETTINGS.tickBaseWidthPx -
@@ -1316,12 +1382,7 @@
         // via popExchangeTickWidthPx / popExchangeNoSectionTickWidthPx.
         const tk = document.createElement("span");
         tk.className = "cor-poptick";
-        tk.style.setProperty(
-          "--w",
-          (x.sections.length
-            ? SETTINGS.popExchangeTickWidthPx
-            : SETTINGS.popExchangeNoSectionTickWidthPx) + "px"
-        );
+        tk.style.setProperty("--w", popExchangeTickWidth(x) + "px");
         row.appendChild(tk);
         const span = document.createElement("span");
         span.className = "cor-label";
@@ -1334,12 +1395,7 @@
           12 + (section.depth + depthShift) * SETTINGS.rowIndentPx + "px";
         row.textContent = label;
       }
-      row.title =
-        isX && x.placeholder
-          ? "Not loaded yet — click to jump there; the prompt text fills in once loaded"
-          : isX
-            ? x.label || label
-            : label;
+      row.title = isX ? exchangeRowTitle(x, label) : label;
       row.addEventListener("mouseenter", () => highlightRow(index, true));
       row.addEventListener("mouseleave", () => highlightRow(index, false));
       row.addEventListener("click", (e) => {
