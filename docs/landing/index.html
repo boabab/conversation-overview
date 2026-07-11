@@ -427,9 +427,13 @@
      load, then fades out for good the first time the visitor actually touches
      the rail (see JS). */
   .rail-arrow {
-    position: absolute; z-index: 14; right: 50px; top: 50%;
+    position: absolute; z-index: 14; right: 60px; top: 55%;
     width: clamp(72px, 9vw, 104px); aspect-ratio: 110 / 70; height: auto;
-    transform: translateY(-77%);          /* lands the tip on the tick cluster */
+    /* top:55% (not 50%) tracks the THREAD's centre, where the rail pins itself —
+       the topbar pushes that below the mock's own midpoint, and the mock's
+       height is fixed regardless of width, so this holds across breakpoints.
+       translateY then lands the tip on the tick cluster. */
+    transform: translateY(-77%);
     overflow: visible; pointer-events: none;
     opacity: 1; transition: opacity .35s ease;
   }
@@ -443,6 +447,46 @@
   .rail-arrow .head { opacity: 0; animation: rail-arrow-head 220ms 1680ms ease forwards; }
   @keyframes rail-arrow-draw { to { stroke-dashoffset: 0; } }
   @keyframes rail-arrow-head { to { opacity: 1; } }
+
+  /* ------------------------------------------------------------------ *
+   * Composer-toggle annotation — a second pink doodle pointing up at the
+   * two icons the userscript adds to the composer bar (rail on/off, and
+   * hide ChatGPT's native rail), captioned below like the rail cues.
+   * The arrow is anchored a fixed distance from the mock's RIGHT edge —
+   * the icons keep that offset at every width — so it stays on target on
+   * narrow layouts too (see the mobile block for the shrink).
+   *
+   * >>> Currently OFF. To bring the arrow AND its pink caption back, delete
+   *     (or comment out) the single `display:none` rule on the next line. <<<
+   * ------------------------------------------------------------------ */
+  .composer-arrow, .cap-composer { display: none; }
+  .mock-stage { position: relative; }   /* the pink arrow overflows the mock, so no clipping here */
+  .composer-arrow {
+    position: absolute; z-index: 14; pointer-events: none; overflow: visible;
+    right: 147px;              /* centres the tip between the composer's two toggle icons */
+    bottom: -26px;             /* tip sits just BELOW the two buttons, pointing up at them */
+    width: clamp(42px, 5vw, 56px); height: auto;
+  }
+  .composer-arrow path {
+    fill: none; stroke: var(--marker-ink); stroke-width: 4;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .composer-arrow .shaft { stroke-dasharray: 100; stroke-dashoffset: 100; animation: rail-arrow-draw 900ms 1300ms cubic-bezier(.55,.06,.4,1) forwards; }
+  .composer-arrow .head  { opacity: 0; animation: rail-arrow-head 220ms 2080ms ease forwards; }
+
+  /* The two bottom captions sit in one row: rail behaviours left, the new
+     composer-toggle note right (under its arrow). They stack on narrow. */
+  .mock-caps {
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    justify-content: space-between; gap: 4px 28px; margin-top: 14px;
+  }
+  .mock-caps .cue { margin: 0; }
+  .cap-composer { color: var(--marker-ink); font-weight: 700; }
+  @media (max-width: 620px) {
+    .mock-caps { justify-content: center; text-align: center; }
+    /* the toggle icons keep their offset from the mock's right edge at any
+       width, so the arrow's `right` needs no change — only the captions stack. */
+  }
 
   /* Popup: the readable list. Grows leftward from the rail. */
   .cor-popup {
@@ -640,10 +684,17 @@
   }
   .foot-link:hover { color: var(--ink); }
   /* Tick marks echoing the rail: wide ink = exchange, narrow green = section. */
-  .foot-link .ftick { display: inline-block; height: 3px; border-radius: 999px; flex: 0 0 auto; transition: width .15s ease; }
-  .foot-link .ftick.x { width: 16px; background: var(--ink); }
-  .foot-link .ftick.s { width: 11px; background: var(--green-ink); }
-  .foot-link:hover .ftick { width: 20px; }
+  /* Right-aligned like the rail popup's ticks: each tick is a fixed 20px slot
+     with the bar pinned to its RIGHT edge, so every bar's right end lines up
+     (and the labels all start at one x). Wide ink = exchange, narrow green = section. */
+  .foot-link .ftick { position: relative; width: 20px; height: 3px; flex: 0 0 auto; }
+  .foot-link .ftick::after {
+    content: ""; position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+    height: 3px; border-radius: 999px; transition: width .15s ease;
+  }
+  .foot-link .ftick.x::after { width: 16px; background: var(--ink); }
+  .foot-link .ftick.s::after { width: 11px; background: var(--green-ink); }
+  .foot-link:hover .ftick::after { width: 20px; }
   @media (max-width: 720px) {
     .foot-grid { grid-template-columns: 1fr 1fr; gap: 28px 24px; }
     .foot-brand { grid-column: 1 / -1; }
@@ -663,6 +714,8 @@
     .cor-flash { animation: none; }
     .rail-arrow .shaft { animation: none; stroke-dashoffset: 0; }
     .rail-arrow .head { animation: none; opacity: 1; }
+    .composer-arrow .shaft { animation: none; stroke-dashoffset: 0; }
+    .composer-arrow .head { animation: none; opacity: 1; }
   }
 
   .visually-hidden {
@@ -804,6 +857,7 @@
         Psst… drive the rail →
       </div>
 
+      <div class="mock-stage">
       <div class="mock" id="hero-mock">
         <div class="mock-topbar">
           <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -839,11 +893,18 @@
           <path class="shaft" pathLength="100" d="M10 6 C 18 40, 50 56, 100 54" />
           <path class="head" d="M92 44 L103 54 L91 62" />
         </svg>
-      </div>
+      </div><!-- .mock -->
+        <!-- pink doodle pointing up at the composer's two rail toggles -->
+        <svg class="composer-arrow" id="composer-arrow" viewBox="0 0 80 92" aria-hidden="true">
+          <path class="shaft" pathLength="100" d="M64 88 C 44 80, 30 56, 35 15" />
+          <path class="head" d="M23 27 L35 11 L48 24" />
+        </svg>
+      </div><!-- .mock-stage -->
 
-      <p class="cue" style="justify-content:center;margin-top:14px" aria-hidden="true">
-        Hover a tick to peek • click to jump • scroll to watch the accordion follow you
-      </p>
+      <div class="mock-caps" aria-hidden="true">
+        <p class="cue cap-rail">Hover a tick to peek • click to jump • scroll to watch the accordion follow you</p>
+        <p class="cue cap-composer">Toggle the rail — or hide ChatGPT’s native one — from the composer</p>
+      </div>
     </div>
   </section>
 
